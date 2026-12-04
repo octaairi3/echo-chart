@@ -44,6 +44,28 @@ function drawBackdrop(ctx, state, time) {
   }
   ctx.globalAlpha = 1;
   panelBox(ctx, MAP.x - 8, MAP.y - 8, MAP.width + 16, MAP.height + 16);
+  const home = state.sector.home;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(127,212,255,0.13)';
+  ctx.lineWidth = 1.5;
+  for (const ring of [0.3, 0.54, 0.78]) {
+    ctx.beginPath();
+    ctx.ellipse(home.x, home.y, MAP.width * ring * 0.95, MAP.width * ring * 0.57, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const nebula = (x, y, r, color) => {
+    const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+    g.addColorStop(0, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  nebula(MAP.x + 180, MAP.y + 120, 170, 'rgba(90,169,255,0.10)');
+  nebula(MAP.x + 640, MAP.y + 430, 190, 'rgba(217,167,255,0.09)');
+  nebula(MAP.x + 520, MAP.y + 110, 130, 'rgba(94,224,192,0.07)');
+  ctx.restore();
 }
 
 function drawRoutePreview(ctx, state) {

@@ -57,7 +57,7 @@ export function stageShot(name, seed) {
     return { state, time: 3.1 };
   }
   // play (cover): several worlds charted, samples aboard, ship mid-jump with thrust showing.
-  playSteps(state, 3, true);
+  playSteps(state, 5, true);
   const target = chartistChoice(state);
   state.selected = target;
   if (beginJump(state, target)) {
