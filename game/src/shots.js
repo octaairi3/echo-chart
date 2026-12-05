@@ -56,17 +56,26 @@ export function stageShot(name, seed) {
     }
     return { state, time: 3.1 };
   }
-  // play (cover): several worlds charted, samples aboard, ship mid-jump with thrust showing.
+  // play (cover): the decision moment. Five worlds charted, samples aboard, and two
+  // burns on the chart — a far world whose route bends past a charted planet for a
+  // gravity assist, against the cheapest direct alternative. No jump is in flight, so
+  // the route preview, assist ring and panel costs all render in one frame.
   playSteps(state, 5, true);
-  const target = chartistChoice(state);
-  state.selected = target;
-  if (beginJump(state, target)) {
-    state.travel.t = 0.52;
-  }
+  state.card = null;
+  const options = state.sector.planets
+    .filter((p) => p.id !== state.at && !p.home && !knowledgeOf(state, p.id).charted)
+    .map((p) => ({ planet: p, price: priceJump(state, p.id) }))
+    .filter((c) => canAfford(state, c.price));
+  const assisted = options.filter((c) => c.price.assist).sort((a, b) => b.price.discount - a.price.discount)[0];
+  const chosen = assisted || options.sort((a, b) => a.price.fuel - b.price.fuel)[0];
+  state.selected = chosen.planet.id;
   state.echoPulse = 0.55;
-  const from = planetById(state, state.at);
-  state.feedback = `Mid-jump to ${planetById(state, target).name}: ${chartedCount(state)} worlds charted, ${state.samples} samples aboard. Echo bands guide the next burn.`;
-  void from;
-  void distance;
+  const alt = options.filter((c) => c.planet.id !== chosen.planet.id).sort((a, b) => a.price.fuel - b.price.fuel)[0];
+  const assistText = chosen.price.assist
+    ? `via ${chosen.price.assist.planet.name} slingshot (assist -${chosen.price.discount})`
+    : 'direct';
+  state.feedback = alt
+    ? `Two burns: ${chosen.planet.name} ${assistText} for ${chosen.price.fuel} fuel — or ${alt.planet.name} direct for ${alt.price.fuel}. ${chartedCount(state)} charted, ${state.samples} samples aboard.`
+    : `${chartedCount(state)} charted, ${state.samples} samples aboard. Next burn: ${chosen.planet.name} ${assistText}.`;
   return { state, time: 4.2 };
 }

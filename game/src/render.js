@@ -68,6 +68,16 @@ function drawBackdrop(ctx, state, time) {
   ctx.restore();
 }
 
+/** The cheapest other burn on the chart, so the route choice reads as a decision. */
+function altBurn(state) {
+  const options = state.sector.planets
+    .filter((p) => p.id !== state.at && p.id !== state.selected && !p.home && !knowledgeOf(state, p.id).charted)
+    .map((p) => ({ planet: p, price: priceJump(state, p.id) }))
+    .filter((c) => canAfford(state, c.price))
+    .sort((a, b) => a.price.fuel - b.price.fuel);
+  return options[0] || null;
+}
+
 function drawRoutePreview(ctx, state) {
   if (state.travel || state.phase !== 'play') return;
   const from = planetById(state, state.at);
@@ -93,11 +103,37 @@ function drawRoutePreview(ctx, state) {
     text(ctx, `assist -${price.discount} fuel`, price.assist.planet.x, price.assist.planet.y - price.assist.planet.radius - 20, 15, PALETTE.gold, 700, 'center');
   }
   const label = `${to.name}: ${price.fuel} fuel · ${price.oxygen} O₂`;
-  const lx = Math.max(MAP.x + 90, Math.min(MAP.x + MAP.width - 90, mid.x));
-  roundRect(ctx, lx - 92, mid.y - 34, 184, 26, 8);
+  // Label sits near the target end of the arc (t=0.78 along the quadratic),
+  // not at the route midpoint, so a long route's label never floats over an
+  // unrelated planet in the middle of the chart.
+  const lt = 0.78;
+  const lq = (a, b, c) => (1 - lt) * (1 - lt) * a + 2 * (1 - lt) * lt * b + lt * lt * c;
+  const lx = Math.max(MAP.x + 90, Math.min(MAP.x + MAP.width - 90, lq(from.x, mid.x, to.x)));
+  const ly = lq(from.y, mid.y, to.y);
+  roundRect(ctx, lx - 92, ly - 40, 184, 26, 8);
   ctx.fillStyle = 'rgba(8,14,30,0.88)';
   ctx.fill();
-  text(ctx, label, lx, mid.y - 16, 15, PALETTE.ink, 700, 'center');
+  text(ctx, label, lx, ly - 22, 15, PALETTE.ink, 700, 'center');
+  const alt = altBurn(state);
+  if (alt) {
+    const altMid = { x: (from.x + alt.planet.x) / 2, y: (from.y + alt.planet.y) / 2 - Math.max(26, alt.price.dist * 0.14) };
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = PALETTE.dim;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([4, 7]);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo(altMid.x, altMid.y, alt.planet.x, alt.planet.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    const altLabel = `alt ${alt.planet.name} ${alt.price.fuel}f`;
+    const ax = Math.max(MAP.x + 60, Math.min(MAP.x + MAP.width - 60, altMid.x));
+    roundRect(ctx, ax - 62, altMid.y + 8, 124, 22, 7);
+    ctx.fillStyle = 'rgba(8,14,30,0.72)';
+    ctx.fill();
+    text(ctx, altLabel, ax, altMid.y + 24, 13, PALETTE.dim, 600, 'center');
+  }
   ctx.restore();
 }
 
@@ -298,9 +334,13 @@ function drawSidePanel(ctx, state) {
     const target = planetById(state, state.selected);
     const price = priceJump(state, target.id);
     text(ctx, `Selected: ${target.home ? 'Hearth Station (home)' : target.name}`, x, y, 18, PALETTE.ink, 800);
-    text(ctx, target.home ? 'Jump home to bank the chart.' : `Cost ${price.fuel} fuel · ${price.oxygen} oxygen${price.assist ? ` (assist -${price.discount})` : ''}`, x, y + 26, 15, canAfford(state, price) ? PALETTE.echo : PALETTE.danger, 600);
-    text(ctx, '[Enter] Jump · [←→] Choose · Click a world', x, y + 50, 14, PALETTE.dim, 600);
-    y += 66;
+    text(ctx, target.home ? 'Jump home to bank the chart.' : `Cost ${price.fuel} fuel · ${price.oxygen} oxygen${price.assist ? ` (assist -${price.discount} via ${price.assist.planet.name})` : ''}`, x, y + 26, 15, canAfford(state, price) ? PALETTE.echo : PALETTE.danger, 600);
+    const alt = target.home ? null : altBurn(state);
+    if (alt) {
+      text(ctx, `Alt burn: ${alt.planet.name} ${alt.price.fuel} fuel · ${alt.price.oxygen} oxygen${alt.price.assist ? ` (assist -${alt.price.discount})` : ' direct'}`, x, y + 50, 14, PALETTE.dim, 600);
+    }
+    text(ctx, '[Enter] Jump · [←→] Choose · Click a world', x, y + (alt ? 74 : 50), 14, PALETTE.dim, 600);
+    y += alt ? 90 : 66;
   }
 
   text(ctx, 'DISCOVERY LOG', x, y + 14, 15, PALETTE.gold, 800);

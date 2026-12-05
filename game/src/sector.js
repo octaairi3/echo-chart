@@ -62,11 +62,11 @@ export function makeSector(seed) {
     });
   }
   const stars = [];
-  for (let i = 0; i < 150; i += 1) {
+  for (let i = 0; i < 240; i += 1) {
     stars.push({
       x: MAP.x + rng() * MAP.width,
       y: MAP.y + rng() * MAP.height,
-      r: 0.7 + rng() * 1.7,
+      r: 0.6 + rng() * 1.9,
       tw: rng() * Math.PI * 2,
     });
   }
