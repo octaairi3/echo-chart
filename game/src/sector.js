@@ -1,7 +1,7 @@
 // Sector generation: twelve seeded planets around the home station, each with a kind,
 // a trait worth sampling, and sometimes a hidden hazard that only an echo can warn about.
 
-import { MAP, PLANET_KINDS, HAZARDS } from './config.js';
+import { MAP, PLANET_KINDS, HAZARDS, SITE_KINDS } from './config.js';
 import { makeRng, rngInt, rngPick } from './random.js';
 
 const NAME_HEADS = ['Kess', 'Orin', 'Vel', 'Tarn', 'Mira', 'Sol', 'Bran', 'Echo', 'Nym', 'Hal', 'Ivo', 'Rhea'];
@@ -61,6 +61,19 @@ export function makeSector(seed) {
       home: false,
     });
   }
+  // The two outermost worlds become special sites (no RNG spent, so every
+  // seeded map keeps its layout): the derelict pays rich salvage but always
+  // hides a hazard an echo can warn about; the comet cache is clean profit.
+  SITE_KINDS.forEach((site, i) => {
+    const planet = planets[11 + i];
+    if (!planet) return;
+    planet.special = site.special;
+    planet.kind = site.kind;
+    planet.color = site.color;
+    planet.trait = site.trait;
+    planet.samples = site.samples;
+    planet.hazard = site.special === 'derelict' ? HAZARDS[0] : null;
+  });
   const stars = [];
   for (let i = 0; i < 240; i += 1) {
     stars.push({

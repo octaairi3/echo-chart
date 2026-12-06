@@ -12,7 +12,15 @@ function chartistChoice(state) {
     .filter((p) => p.id !== state.at && !p.home && !knowledgeOf(state, p.id).charted)
     .map((p) => ({ planet: p, price: priceJump(state, p.id), known: knowledgeOf(state, p.id) }))
     .filter((c) => canAfford(state, c.price));
-  if (lowBudget || candidates.length === 0) return 0;
+  if (lowBudget || candidates.length === 0) {
+    if (canAfford(state, homePrice)) return 0;
+    // Home is out of reach in one burn: hop to the affordable world nearest
+    // home and try again from there.
+    const hops = state.sector.planets
+      .filter((p) => p.id !== state.at && canAfford(state, priceJump(state, p.id)))
+      .sort((a, b) => distance(state.sector.home, a) - distance(state.sector.home, b));
+    return hops.length ? hops[0].id : 0;
+  }
   candidates.sort((a, b) => {
     const bandScore = (c) => (c.known.band === 'near' ? 0 : c.known.band === 'mid' ? 1 : c.known.band === 'far' ? 2 : 3);
     return bandScore(a) - bandScore(b) || a.price.fuel - b.price.fuel;
@@ -74,8 +82,15 @@ export function stageShot(name, seed) {
   const assistText = chosen.price.assist
     ? `via ${chosen.price.assist.planet.name} slingshot (assist -${chosen.price.discount})`
     : 'direct';
+  const altText = !alt
+    ? ''
+    : alt.planet.special === 'derelict'
+      ? `or the ${alt.planet.name} derelict direct for ${alt.price.fuel} — rich salvage, hazard unknown`
+      : alt.planet.special === 'comet'
+        ? `or the ${alt.planet.name} comet cache direct for ${alt.price.fuel}`
+        : `or ${alt.planet.name} direct for ${alt.price.fuel}`;
   state.feedback = alt
-    ? `Two burns: ${chosen.planet.name} ${assistText} for ${chosen.price.fuel} fuel — or ${alt.planet.name} direct for ${alt.price.fuel}. ${chartedCount(state)} charted, ${state.samples} samples aboard.`
+    ? `Two burns: ${chosen.planet.name} ${assistText} for ${chosen.price.fuel} fuel — ${altText}.`
     : `${chartedCount(state)} charted, ${state.samples} samples aboard. Next burn: ${chosen.planet.name} ${assistText}.`;
   return { state, time: 4.2 };
 }

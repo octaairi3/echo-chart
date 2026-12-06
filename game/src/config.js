@@ -24,8 +24,16 @@ export const SCORE = {
   sample: 15,
   assist: 6,
   firstScan: 8,
+  site: 30,
   returnPerBudget: 0.5,
 };
+
+// Special sites: two outer worlds per sector are worth the long burn — a derelict
+// with a rich salvage vault and a comet cache. Echoes can catch their signatures.
+export const SITE_KINDS = [
+  { special: 'derelict', kind: 'Derelict', color: '#d8b26a', trait: 'salvage vault', samples: 8 },
+  { special: 'comet', kind: 'Comet', color: '#bfefff', trait: 'comet ice', samples: 6 },
+];
 
 export const GRADES = [
   { min: 340, grade: 'S', label: 'Master cartographer' },

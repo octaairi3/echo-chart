@@ -154,15 +154,18 @@ function drawEchoRings(ctx, state, time) {
     text(ctx, known.band, planet.x, planet.y + planet.radius + 30, 13, PALETTE.dim, 600, 'center');
   }
   if (state.echoPulse > 0) {
+    // The scan answers: three echo rings roll outward from the ship's world.
     const at = planetById(state, state.at);
     const radius = (1 - state.echoPulse) * 330;
     ctx.save();
-    ctx.globalAlpha = state.echoPulse * 0.8;
     ctx.strokeStyle = PALETTE.echo;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
-    ctx.stroke();
+    for (const [scale, alpha, width] of [[1, 0.85, 3], [0.62, 0.5, 2.5], [0.34, 0.3, 2]]) {
+      ctx.globalAlpha = state.echoPulse * alpha;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.arc(at.x, at.y, Math.max(6, radius * scale), 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }
@@ -191,16 +194,72 @@ function drawPlanet(ctx, state, planet, time) {
     ctx.beginPath();
     ctx.arc(planet.x, planet.y, planet.radius * 1.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = planet.color;
-    ctx.beginPath();
-    ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
-    ctx.fill();
+    if (planet.special === 'comet') {
+      // A comet cache: bright head, tail streaming away from Hearth's light.
+      const home = state.sector.home;
+      const away = Math.atan2(planet.y - home.y, planet.x - home.x);
+      const tail = ctx.createLinearGradient(planet.x, planet.y, planet.x + Math.cos(away) * 58, planet.y + Math.sin(away) * 58);
+      tail.addColorStop(0, 'rgba(191,239,255,0.85)');
+      tail.addColorStop(1, 'rgba(191,239,255,0)');
+      ctx.fillStyle = tail;
+      ctx.beginPath();
+      ctx.moveTo(planet.x, planet.y);
+      ctx.lineTo(planet.x + Math.cos(away - 0.16) * 58, planet.y + Math.sin(away - 0.16) * 58);
+      ctx.lineTo(planet.x + Math.cos(away + 0.16) * 58, planet.y + Math.sin(away + 0.16) * 58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(planet.x, planet.y, planet.radius * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (planet.special === 'derelict') {
+      // A derelict hulk: broken hull, snapped antenna, one blinking beacon.
+      ctx.save();
+      ctx.translate(planet.x, planet.y);
+      ctx.rotate(0.5);
+      ctx.fillStyle = planet.color;
+      ctx.fillRect(-planet.radius, -5, planet.radius * 2, 10);
+      ctx.fillStyle = '#8a6f3c';
+      ctx.fillRect(-planet.radius * 0.4, -11, 10, 6);
+      ctx.strokeStyle = planet.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(planet.radius * 0.6, -5);
+      ctx.lineTo(planet.radius * 0.95, -16);
+      ctx.stroke();
+      ctx.restore();
+      if (Math.sin(time * 3.2) > 0.2) {
+        ctx.fillStyle = PALETTE.danger;
+        ctx.beginPath();
+        ctx.arc(planet.x + planet.radius * 0.95, planet.y - 16, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = planet.color;
+      ctx.beginPath();
+      ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
+      ctx.fill();
+      // Surface bands so charted worlds read as places, seeded by planet id.
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(planet.x, planet.y, planet.radius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.beginPath();
+      ctx.ellipse(planet.x, planet.y - planet.radius * 0.3, planet.radius, planet.radius * 0.28, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(5,10,26,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(planet.x + planet.radius * 0.2, planet.y + planet.radius * 0.45, planet.radius * 0.8, planet.radius * 0.24, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.fillStyle = 'rgba(5,10,26,0.35)';
     ctx.beginPath();
     ctx.arc(planet.x + planet.radius * 0.45, planet.y + planet.radius * 0.2, planet.radius * 0.72, 0, Math.PI * 2);
     ctx.fill();
     text(ctx, planet.name, planet.x, planet.y + planet.radius + 24, 15, PALETTE.ink, 700, 'center');
-    text(ctx, known.sampled ? `${planet.kind} · sampled` : planet.kind, planet.x, planet.y + planet.radius + 42, 12, PALETTE.dim, 400, 'center');
+    text(ctx, known.sampled ? `${planet.kind} · sampled` : planet.kind, planet.x, planet.y + planet.radius + 42, 12, planet.special ? PALETTE.gold : PALETTE.dim, planet.special ? 700 : 400, 'center');
   } else {
     ctx.fillStyle = known.band ? '#33507f' : '#1b2947';
     ctx.beginPath();
@@ -210,7 +269,18 @@ function drawPlanet(ctx, state, planet, time) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
     text(ctx, '?', planet.x, planet.y + 6, 17, PALETTE.dim, 700, 'center');
-    if (known.hint) text(ctx, known.hint, planet.x, planet.y + planet.radius + 46, 12, PALETTE.echo, 600, 'center');
+    if (planet.special && known.band) {
+      // A banded special site glints gold: worth the long burn.
+      ctx.fillStyle = PALETTE.gold;
+      ctx.beginPath();
+      ctx.moveTo(planet.x, planet.y - planet.radius - 18);
+      ctx.lineTo(planet.x + 6, planet.y - planet.radius - 11);
+      ctx.lineTo(planet.x, planet.y - planet.radius - 4);
+      ctx.lineTo(planet.x - 6, planet.y - planet.radius - 11);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (known.hint) text(ctx, known.hint, planet.x, planet.y + planet.radius + 46, 12, planet.special ? PALETTE.gold : PALETTE.echo, 600, 'center');
     if (planet.hazard && known.band === 'near') text(ctx, 'hazard hinted', planet.x, planet.y - planet.radius - 16, 12, PALETTE.danger, 700, 'center');
   }
   if (state.selected === planet.id && state.phase === 'play') {
@@ -312,7 +382,14 @@ function drawSidePanel(ctx, state) {
   const w = PANEL.width - 40;
   gauge(ctx, x, PANEL.y + 34, w, 'FUEL', state.fuel, BUDGETS.fuel, PALETTE.fuel);
   gauge(ctx, x, PANEL.y + 84, w, 'OXYGEN', state.oxygen, BUDGETS.oxygen, PALETTE.oxygen);
-  text(ctx, `Jumps ${state.jumps} · Assists ${state.assists} · Samples ${state.samples}`, x, PANEL.y + 140, 15, PALETTE.dim, 600);
+  text(ctx, `Jumps ${state.jumps} · Assists ${state.assists}`, x, PANEL.y + 140, 15, PALETTE.dim, 600);
+  if (state.at !== 0 && state.phase === 'play') {
+    // The price of getting home, always on the chart: every burn is weighed
+    // against it, and the line turns red when the margin runs thin.
+    const homePrice = priceJump(state, 0);
+    const thin = state.fuel < homePrice.fuel + 15 || state.oxygen < homePrice.oxygen + 10;
+    text(ctx, `Home burn ${homePrice.fuel}f · ${homePrice.oxygen} O₂${thin ? ' — thin!' : ''}`, x + w, PANEL.y + 140, 14, thin ? PALETTE.danger : PALETTE.gold, 700, 'right');
+  }
 
   let y = PANEL.y + 176;
   if (state.card && !state.travel) {
@@ -337,7 +414,8 @@ function drawSidePanel(ctx, state) {
     text(ctx, target.home ? 'Jump home to bank the chart.' : `Cost ${price.fuel} fuel · ${price.oxygen} oxygen${price.assist ? ` (assist -${price.discount} via ${price.assist.planet.name})` : ''}`, x, y + 26, 15, canAfford(state, price) ? PALETTE.echo : PALETTE.danger, 600);
     const alt = target.home ? null : altBurn(state);
     if (alt) {
-      text(ctx, `Alt burn: ${alt.planet.name} ${alt.price.fuel} fuel · ${alt.price.oxygen} oxygen${alt.price.assist ? ` (assist -${alt.price.discount})` : ' direct'}`, x, y + 50, 14, PALETTE.dim, 600);
+      const siteTag = alt.planet.special === 'derelict' ? ' · salvage site' : alt.planet.special === 'comet' ? ' · comet cache' : '';
+      text(ctx, `Alt burn: ${alt.planet.name} ${alt.price.fuel} fuel · ${alt.price.oxygen} O₂${alt.price.assist ? ` (assist -${alt.price.discount})` : ' direct'}${siteTag}`, x, y + 50, 14, alt.planet.special ? PALETTE.gold : PALETTE.dim, 600);
     }
     text(ctx, '[Enter] Jump · [←→] Choose · Click a world', x, y + (alt ? 74 : 50), 14, PALETTE.dim, 600);
     y += alt ? 90 : 66;
@@ -374,7 +452,14 @@ function drawFeedback(ctx, state) {
   ctx.fill();
   ctx.strokeStyle = PALETTE.panelEdge;
   ctx.stroke();
-  text(ctx, state.feedback, 44, VIEW.height - 34, 17, PALETTE.ink, 600);
+  // Shrink to fit: a long discovery line must never run off the bar.
+  let size = 17;
+  ctx.font = `600 ${size}px ${FONT}`;
+  while (size > 13 && ctx.measureText(state.feedback).width > VIEW.width - 88) {
+    size -= 1;
+    ctx.font = `600 ${size}px ${FONT}`;
+  }
+  text(ctx, state.feedback, 44, VIEW.height - 34, size, PALETTE.ink, 600);
 }
 
 function drawBriefing(ctx, state) {
@@ -390,14 +475,15 @@ function drawBriefing(ctx, state) {
     `Fuel ${BUDGETS.fuel} pays for distance. Oxygen ${BUDGETS.oxygen} pays for time.`,
     'Bend a route past a charted planet for a gravity assist.',
     'Blind jumps risk hazards. Samples cost oxygen but score big.',
+    'Echoes can catch salvage: derelicts and comet caches pay big.',
     '',
     'Click a world or use ← →, then Enter to jump.',
     'Press 1 on a planet to take samples. Return home to bank the chart.',
   ];
-  let y = 268;
+  let y = 262;
   for (const line of lines) {
     text(ctx, line, 640, y, 18, PALETTE.ink, 400, 'center');
-    y += 28;
+    y += 26;
   }
   roundRect(ctx, 540, 516, 200, 46, 12);
   ctx.fillStyle = PALETTE.gold;
@@ -416,15 +502,16 @@ function drawDebrief(ctx, state) {
   const rows = [
     ['Planets charted', `${score.charted}/12`, score.parts.charted],
     ['Samples collected', `${state.samples}`, score.parts.samples],
+    ['Special sites', `${score.sites}/2`, score.parts.sites],
     ['Gravity assists', `${state.assists}`, score.parts.assists],
     ['Return bonus', state.returned ? `${Math.round(state.fuel)} fuel + ${Math.round(state.oxygen)} O₂ left` : 'did not return', score.parts.returnBonus],
   ];
-  let y = 254;
+  let y = 246;
   for (const [label, detail, points] of rows) {
     text(ctx, label, 400, y, 18, PALETTE.ink, 600);
     text(ctx, detail, 640, y, 15, PALETTE.dim, 400, 'center');
     text(ctx, `+${points}`, 880, y, 18, PALETTE.echo, 700, 'right');
-    y += 40;
+    y += 37;
   }
   ctx.strokeStyle = PALETTE.panelEdge;
   ctx.beginPath();

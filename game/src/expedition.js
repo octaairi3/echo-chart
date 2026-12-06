@@ -123,12 +123,23 @@ export function arrive(state) {
     state.fuel = Math.max(0, state.fuel - planet.hazard.fuel);
     hazardText = ` Blind jump: ${planet.hazard.text}.`;
   }
-  scanPlanet(state, planet);
+  const scan = scanPlanet(state, planet);
   state.card = { planetId: targetId };
-  state.feedback = `${planet.name} scanned: ${planet.kind}, ${planet.trait}.${hazardText}`;
+  const signature = scan.hinted && scan.hinted.special
+    ? ` Echo caught a ${scan.hinted.special === 'derelict' ? 'salvage' : 'comet'} signature: ${scan.hinted.name}.`
+    : '';
+  state.feedback = `${planet.name} scanned: ${planet.kind}, ${planet.trait}.${hazardText}${signature}`;
   if (state.fuel <= 0 || state.oxygen <= 0) {
     state.stranded = true;
     finishExpedition(state, 'Budgets spent. Rescue tug recovered the chart.');
+    return;
+  }
+  // No burn can reach any other world (home included): the expedition is
+  // stranded even with budget left, so the rescue ending always lands.
+  const anyBurn = state.sector.planets.some((p) => p.id !== state.at && canAfford(state, priceJump(state, p.id)));
+  if (!anyBurn) {
+    state.stranded = true;
+    finishExpedition(state, 'No burn can reach another world. Rescue tug recovered the chart.');
   }
 }
 
@@ -144,14 +155,15 @@ export function scanPlanet(state, planet) {
   const neighbours = state.sector.planets
     .filter((p) => p.id !== planet.id && !p.home)
     .sort((a, b) => distance(planet, a) - distance(planet, b));
-  for (const other of neighbours) {
+  // One trait hint per scan; a special site in range takes the hint, so a
+  // discovery can change the next move.
+  const inRange = neighbours.filter((p) => distance(planet, p) <= COSTS.echoRadius && !knowledgeOf(state, p.id).charted);
+  hinted = inRange.find((p) => p.special) || inRange[0] || null;
+  for (const other of inRange) {
     const d = distance(planet, other);
-    if (d > COSTS.echoRadius) continue;
     const prev = knowledgeOf(state, other.id);
-    if (prev.charted) continue;
     const band = d < 150 ? 'near' : d < 240 ? 'mid' : 'far';
-    const hint = hinted === null ? other.trait : prev.hint;
-    if (hinted === null) hinted = other;
+    const hint = other === hinted ? other.trait : prev.hint;
     state.knowledge.set(other.id, { ...prev, band, hint });
     banded += 1;
   }
@@ -183,17 +195,23 @@ export function chartedCount(state) {
   return count;
 }
 
+export function sitesCharted(state) {
+  return state.sector.planets.filter((p) => p.special && knowledgeOf(state, p.id).charted).length;
+}
+
 export function scoreOf(state) {
   const charted = chartedCount(state);
+  const sites = sitesCharted(state);
   const parts = {
     charted: charted * SCORE.charted,
     samples: state.samples * SCORE.sample,
     assists: state.assists * SCORE.assist,
+    sites: sites * SCORE.site,
     returnBonus: state.returned ? Math.round((state.fuel + state.oxygen) * SCORE.returnPerBudget) : 0,
   };
-  const total = parts.charted + parts.samples + parts.assists + parts.returnBonus;
+  const total = parts.charted + parts.samples + parts.assists + parts.sites + parts.returnBonus;
   const grade = GRADES.find((g) => total >= g.min) || GRADES[GRADES.length - 1];
-  return { charted, parts, total, grade };
+  return { charted, sites, parts, total, grade };
 }
 
 export function finishExpedition(state, reason) {
