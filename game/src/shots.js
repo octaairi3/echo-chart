@@ -28,9 +28,12 @@ function chartistChoice(state) {
   return candidates[0].planet.id;
 }
 
-function playSteps(state, jumpsWanted, sampleEach) {
+function playSteps(state, jumpsWanted, sampleEach, holdHome = false) {
   for (let i = 0; i < jumpsWanted; i += 1) {
     const target = chartistChoice(state);
+    // Cover staging holds at the decision: when the chartist would head
+    // home, stop there instead of banking the chart mid-scene.
+    if (holdHome && target === 0) break;
     if (!beginJump(state, target)) break;
     arrive(state);
     if (state.phase !== 'play') break;
@@ -64,11 +67,13 @@ export function stageShot(name, seed) {
     }
     return { state, time: 3.1 };
   }
-  // play (cover): the decision moment. Five worlds charted, samples aboard, and two
-  // burns on the chart — a far world whose route bends past a charted planet for a
-  // gravity assist, against the cheapest direct alternative. No jump is in flight, so
-  // the route preview, assist ring and panel costs all render in one frame.
-  playSteps(state, 5, true);
+  // play (cover): the late-expedition gamble. Six worlds charted and both special
+  // sites banked, budgets thin enough that the home-burn line reads red, and two
+  // burns on the chart — a long assisted push to a far world against a cheap
+  // direct hop that keeps the way home. No jump is in flight, so the route
+  // preview, assist ring, panel costs and the thin home margin all render in
+  // one frame: the route is visibly a decision, not a formality.
+  playSteps(state, 6, true, true);
   state.card = null;
   const options = state.sector.planets
     .filter((p) => p.id !== state.at && !p.home && !knowledgeOf(state, p.id).charted)
@@ -76,6 +81,13 @@ export function stageShot(name, seed) {
     .filter((c) => canAfford(state, c.price));
   const assisted = options.filter((c) => c.price.assist).sort((a, b) => b.price.discount - a.price.discount)[0];
   const chosen = assisted || options.sort((a, b) => a.price.fuel - b.price.fuel)[0];
+  if (!chosen) {
+    // Nothing affordable left to chart: the honest cover is the burn home.
+    state.selected = 0;
+    state.echoPulse = 0.55;
+    state.feedback = `${chartedCount(state)} charted, ${state.samples} samples aboard. Time to burn home and bank the chart.`;
+    return { state, time: 4.2 };
+  }
   state.selected = chosen.planet.id;
   state.echoPulse = 0.55;
   const alt = options.filter((c) => c.planet.id !== chosen.planet.id).sort((a, b) => a.price.fuel - b.price.fuel)[0];
@@ -89,8 +101,12 @@ export function stageShot(name, seed) {
       : alt.planet.special === 'comet'
         ? `or the ${alt.planet.name} comet cache direct for ${alt.price.fuel}`
         : `or ${alt.planet.name} direct for ${alt.price.fuel}`;
-  state.feedback = alt
-    ? `Two burns: ${chosen.planet.name} ${assistText} for ${chosen.price.fuel} fuel — ${altText}.`
-    : `${chartedCount(state)} charted, ${state.samples} samples aboard. Next burn: ${chosen.planet.name} ${assistText}.`;
+  const homePrice = priceJump(state, 0);
+  const thinHome = state.fuel < homePrice.fuel + 15 || state.oxygen < homePrice.oxygen + 10;
+  state.feedback = !alt
+    ? `${chartedCount(state)} charted, ${state.samples} samples aboard. Next burn: ${chosen.planet.name} ${assistText}.`
+    : thinHome
+      ? `${state.fuel} fuel left and home wants ${homePrice.fuel}: ${chosen.planet.name} ${assistText} for ${chosen.price.fuel} — or ${alt.planet.name} direct for ${alt.price.fuel} and keep the way home.`
+      : `Two burns: ${chosen.planet.name} ${assistText} for ${chosen.price.fuel} fuel — ${altText}.`;
   return { state, time: 4.2 };
 }

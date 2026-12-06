@@ -87,7 +87,7 @@ function drawRoutePreview(ctx, state) {
   const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - Math.max(26, price.dist * 0.14) };
   ctx.save();
   ctx.strokeStyle = canAfford(state, price) ? PALETTE.echo : PALETTE.danger;
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 3.2;
   ctx.setLineDash([9, 7]);
   ctx.beginPath();
   ctx.moveTo(from.x, from.y);
@@ -128,11 +128,15 @@ function drawRoutePreview(ctx, state) {
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     const altLabel = `alt ${alt.planet.name} ${alt.price.fuel}f`;
-    const ax = Math.max(MAP.x + 60, Math.min(MAP.x + MAP.width - 60, altMid.x));
-    roundRect(ctx, ax - 62, altMid.y + 8, 124, 22, 7);
-    ctx.fillStyle = 'rgba(8,14,30,0.72)';
+    // Label sits above the alt arc's far end (t=0.75), clear of the ship
+    // parked at the origin world, on a solid chip so band text never peeks.
+    const at75 = (a, b, c) => 0.0625 * a + 0.375 * b + 0.5625 * c;
+    const ax = Math.max(MAP.x + 62, Math.min(MAP.x + MAP.width - 62, at75(from.x, altMid.x, alt.planet.x)));
+    const ay = at75(from.y, altMid.y, alt.planet.y);
+    roundRect(ctx, ax - 62, ay - 40, 124, 22, 7);
+    ctx.fillStyle = 'rgba(8,14,30,0.9)';
     ctx.fill();
-    text(ctx, altLabel, ax, altMid.y + 24, 13, PALETTE.dim, 600, 'center');
+    text(ctx, altLabel, ax, ay - 24, 13, PALETTE.dim, 600, 'center');
   }
   ctx.restore();
 }
@@ -314,15 +318,21 @@ function drawShip(ctx, state, time) {
     ctx.restore();
   } else {
     const at = planetById(state, state.at);
-    x = at.x + at.radius + 16;
-    y = at.y - at.radius - 8 + Math.sin(time * 1.8) * 3;
+    // Park on the side facing the chart's middle, so the ship never crowds
+    // the panel when the expedition sits on an outer world.
+    const side = at.x < MAP.x + MAP.width / 2 ? 1 : -1;
+    x = at.x + side * (at.radius + 20);
+    y = at.y - at.radius - 10 + Math.sin(time * 1.8) * 3;
     const to = planetById(state, state.selected);
     angle = Math.atan2(to.y - y, to.x - x);
-    thrust = 0.25 + 0.15 * Math.sin(time * 6);
+    thrust = 0.3 + 0.15 * Math.sin(time * 6);
   }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
+  // A bigger silhouette with a longer flame: the ship and its thrust stay
+  // readable when the whole chart is shrunk to a contact-sheet cover.
+  ctx.scale(1.45, 1.45);
   if (thrust > 0.05) {
     const flame = 16 + thrust * 26 + Math.sin(time * 22) * 4;
     const grad = ctx.createLinearGradient(-10, 0, -10 - flame, 0);
@@ -353,7 +363,7 @@ function drawShip(ctx, state, time) {
   ctx.fillRect(-12, -11, 7, 4);
   ctx.fillRect(-12, 7, 7, 4);
   ctx.restore();
-  text(ctx, 'SS ECHO', x, y - 24, 12, PALETTE.ink, 700, 'center');
+  text(ctx, 'SS ECHO', x, y - 32, 13, PALETTE.ink, 700, 'center');
 }
 
 function gauge(ctx, x, y, w, label, value, max, color) {
@@ -411,7 +421,7 @@ function drawSidePanel(ctx, state) {
     const target = planetById(state, state.selected);
     const price = priceJump(state, target.id);
     text(ctx, `Selected: ${target.home ? 'Hearth Station (home)' : target.name}`, x, y, 18, PALETTE.ink, 800);
-    text(ctx, target.home ? 'Jump home to bank the chart.' : `Cost ${price.fuel} fuel · ${price.oxygen} oxygen${price.assist ? ` (assist -${price.discount} via ${price.assist.planet.name})` : ''}`, x, y + 26, 15, canAfford(state, price) ? PALETTE.echo : PALETTE.danger, 600);
+    text(ctx, target.home ? 'Jump home to bank the chart.' : `Cost ${price.fuel} fuel · ${price.oxygen} O₂${price.assist ? ` (assist -${price.discount})` : ''}`, x, y + 26, 15, canAfford(state, price) ? PALETTE.echo : PALETTE.danger, 600);
     const alt = target.home ? null : altBurn(state);
     if (alt) {
       const siteTag = alt.planet.special === 'derelict' ? ' · salvage site' : alt.planet.special === 'comet' ? ' · comet cache' : '';
